@@ -61,6 +61,45 @@ assert n >= 40, f"unexpected EXPORT count {n}"
 open(p, "w").write(s)
 print(f"patched gsi.c: removed all {n} EXPORT_SYMBOL")
 PYEOF
+# 补丁7（run23 实证）：MiCode 的 GCC 构建走 scripts/gcc-wrapper.py 包装器，该脚本
+# 是 Python 2 写法（print >> sys.stderr），Ubuntu runner 的 python3 直接语法崩溃；
+# 且它把"任何未白名单警告"判为致命（allowed_warnings 为空），GCC11 编 4.14 老树
+# 的警告量会把构建淹死。整体替换为 py3 透传版：保留 -o 参数捕获与错误码转发，
+# 警告照常打印到 stderr 但不再拦截。
+cat > scripts/gcc-wrapper.py <<'PYEOF'
+#! /usr/bin/env python3
+# py3 pass-through replacement for Qualcomm gcc-wrapper.py (py2, warning-fatal).
+# Keeps invocation contract: argv[0]=compiler, argv[1:]=compiler args.
+import errno, subprocess, sys
+
+ofile = None
+
+def run_gcc():
+    global ofile
+    args = sys.argv[1:]
+    try:
+        i = args.index('-o')
+        ofile = args[i + 1]
+    except (ValueError, IndexError):
+        pass
+    try:
+        proc = subprocess.Popen(args, stderr=subprocess.PIPE)
+        for raw in proc.stderr:
+            sys.stderr.write(raw.decode(errors='replace'))
+        result = proc.wait()
+    except OSError as e:
+        result = e.errno
+        if result == errno.ENOENT:
+            sys.stderr.write(args[0] + ': ' + e.strerror + '\n')
+        else:
+            sys.stderr.write(' '.join(args) + ' ' + str(e) + '\n')
+    return result
+
+if __name__ == '__main__':
+    sys.exit(run_gcc())
+PYEOF
+chmod +x scripts/gcc-wrapper.py
+echo "patched gcc-wrapper.py: py3 pass-through (warnings no longer fatal)"
 
 MAKEARGS="ARCH=arm64 \
   CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
