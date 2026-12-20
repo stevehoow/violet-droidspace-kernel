@@ -111,10 +111,10 @@ MAKEARGS="ARCH=arm64 CC=clang LD=ld.lld \
 
 echo "===== 配置：vendor/violet-perf_defconfig + droidspace.config ====="
 make O=out $MAKEARGS vendor/violet-perf_defconfig
-# 片段直接追加进 out/.config 再 olddefconfig（不能用 merge_config.sh 不带 -O，
-# 它会把结果写进源码根目录 .config，污染源码树导致 prepare3 拒绝编译）
-rm -f .config
-cat "$GITHUB_WORKSPACE/droidspace.config" >> out/.config
+# 【诊断 run22 二分实验】v8（perf+droidspace.config）卡 logo 且早于 ramoops 注册无日志。
+# 本轮临时跳过 droidspace.config 追加，其余补丁全保留：纯净 perf_defconfig。
+# v8-diag 能开机 → 死因在 droidspace.config 配置增量；同样卡 logo → MiCode+clang 基线问题
+# cat "$GITHUB_WORKSPACE/droidspace.config" >> out/.config
 make O=out $MAKEARGS olddefconfig
 
 echo "===== 校验 DroidSpace 必需选项（信息性，不阻断）====="
