@@ -169,9 +169,13 @@ else:
         print("link-vmlinux.sh: no rm pattern found (skip)")
 PYEOF
 
+# run34 教训：LOS 官方用 clang 构建，GCC11 的两个新检查在 -Werror 下炸：
+#   -Wenum-int-mismatch（wlan_hdd_cfg80211）、maybe-uninitialized（wcd9xxx-core，误报）。
+# KCFLAGS 追加在 KBUILD_CFLAGS 末尾，GCC 后者覆盖前者，降级为警告。
 MAKEARGS="ARCH=arm64 \
   CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
-  HOSTCFLAGS=-fcommon"
+  HOSTCFLAGS=-fcommon \
+  KCFLAGS=\"-Wno-error=enum-int-mismatch -Wno-error=maybe-uninitialized -Wno-error=uninitialized\""
 
 echo "===== 配置：LOS sdmsteppe-perf_defconfig + violet.config + droidspace.config ====="
 make O=out $MAKEARGS vendor/sdmsteppe-perf_defconfig
