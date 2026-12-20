@@ -47,6 +47,17 @@ PYEOF
 # 补丁2：clang>=12 移除了 -mno-implicit-float（clang19 实测仍接受，但换等价新参数更稳）
 sed -i 's/-mno-implicit-float/-mgeneral-regs-only/' arch/arm64/Makefile
 grep -n "mgeneral-regs-only" arch/arm64/Makefile
+# 补丁3（诊断）：try-run 探测把 stderr 暴露到构建日志（stdout 仍隐藏，不影响探测结果），
+# 这样编译器探测失败的真实原因会直接打印出来
+python3 - <<'PYEOF'
+p = "scripts/Kbuild.include"
+s = open(p).read()
+old = "if ($(1)) >/dev/null 2>&1;"
+new = "if ($(1)) >/dev/null;"
+assert old in s, "try-run pattern not found"
+open(p, "w").write(s.replace(old, new))
+print("patched try-run: probe stderr now visible in build log")
+PYEOF
 
 MAKEARGS="ARCH=arm64 CC=clang LD=ld.lld \
   CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
