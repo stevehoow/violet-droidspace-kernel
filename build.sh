@@ -200,8 +200,12 @@ echo "===== 配置：vendor/violet-perf_defconfig + droidspace.config ====="
 make O=out $MAKEARGS vendor/violet-perf_defconfig
 # run31 判定完成：GCC 纯净版跑到 init 回落 recovery（缺 DEVTMPFS 所致），
 # 同配置 clang 纯净版 1s 内卡 logo → clang19 代码生成实锤。
-# run32 起恢复正式配置：perf_defconfig + droidspace.config（16 项全开）。
-cat "$GITHUB_WORKSPACE/droidspace.config" >> out/.config
+# run32（GCC+16项）也进 recovery，且原厂 config 对比显示原厂未开 DEVTMPFS——失败原因不在
+# devtmpfs，锁定 5 项 config 缺差（RTMM/KTRACE/DEBUG_INFO/MMC_FFU/TASK_DELAY_ACCT）或内核基线。
+# run33 决定性二分：直接用原厂 /proc/config.gz 复刻配置（无 droidspace 增量）。
+#   能开机 -> 问题在 config 差异，run34 加回 droidspace 复测
+#   仍进 recovery -> 问题在 MiCode q-oss 基线代码或 GCC11 代码生成
+cat "$GITHUB_WORKSPACE/stock_config.txt" > out/.config
 make O=out $MAKEARGS olddefconfig
 
 echo "===== 校验 DroidSpace 必需选项（信息性，不阻断）====="
