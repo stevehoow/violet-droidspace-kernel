@@ -172,6 +172,31 @@ else:
         print("link-vmlinux.sh: no rm pattern found (skip)")
 PYEOF
 
+# 补丁13（run45 实证）：GCC 预处理器在汇编/lds 预处理（-x assembler-with-cpp，
+# libcpp CLK_ASM）时会隐藏 __has_attribute 内建宏（Linus 2021-09 LKML 确认的
+# GCC 特殊行为）。lineage-23.2 的 include/linux/compiler_types.h:331 在
+# __ASSEMBLY__ 保护块外写了 #if __has_attribute(__fallthrough__)，vdso 的
+# .S/.lds 一进来就报 "missing binary operator before token '('"。
+# fallthrough 是纯 C 设施、语句属性检查本构建未启用，do-nothing 定义行为完全
+# 等价；全树仅此一处 __has_attribute，改完即覆盖所有 .S/.lds。
+python3 - <<'PYEOF'
+p = "include/linux/compiler_types.h"
+s = open(p).read()
+lines = s.splitlines(keepends=True)
+idx = [i for i, l in enumerate(lines) if "#if __has_attribute(__fallthrough__)" in l]
+assert idx, "fallthrough probe line not found in compiler_types.h"
+i = idx[0]
+assert "#endif" in lines[i + 4], "unexpected block layout at fallthrough probe"
+lines[i:i + 5] = [
+    "# GCC cpp omits __has_attribute when preprocessing asm/lds (libcpp CLK_ASM);\n",
+    "# probing it there is a syntax error. fallthrough is C-only and the\n",
+    "# do-nothing definition is behaviorally identical, so use it unconditionally.\n",
+    "# define fallthrough                    do {} while (0)  /* fallthrough */\n",
+]
+open(p, "w").write("".join(lines))
+print("patched compiler_types.h: fallthrough probe removed (CLK_ASM safe)")
+PYEOF
+
 # run34 教训：LOS 官方用 clang 构建，GCC11 的两个新检查在 -Werror 下炸：
 #   -Wenum-int-mismatch（wlan_hdd_cfg80211）、maybe-uninitialized（wcd9xxx-core，误报）。
 # KCFLAGS 追加在 KBUILD_CFLAGS 末尾，GCC 后者覆盖前者，降级为警告。
