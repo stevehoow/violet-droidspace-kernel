@@ -70,6 +70,38 @@ open(p, "w").write(s.replace(old, new))
 print("patched CLANG_FLAGS --prefix: now uses aarch64-linux-gnu- tool prefix")
 PYEOF
 
+# 补丁5（run17 实证）：dsi_display.c 亮度计算用 float 系数 0.7，clang 生成对
+# __mulsf3/__extendsfdf2/__adddf3/__fixunsdfsi/__floatunsisf 软浮点 helper 的调用，
+# 内核不提供这些符号 → vmlinux 链接失败。整数等价替换：round(x*0.7)=(x*7+5)/10
+python3 - <<'PYEOF'
+p = "drivers/gpu/drm/msm/dsi-staging/dsi_display.c"
+s = open(p).read()
+old = "\tfloat bl_dcycle_level;\n\tfloat bl_dcycle = 0.7;\n"
+assert old in s, "float decls not found"
+s = s.replace(old, "")
+old2 = "                bl_dcycle_level = bl_temp * bl_dcycle;\n                bl_temp = (u32)(bl_dcycle_level + 0.5);\n"
+assert old2 in s, "float math block not found"
+new2 = "                /* integer equivalent of round(bl_temp * 0.7); float math\n                 * emits soft-float helper calls the kernel does not provide */\n                bl_temp = (bl_temp * 7 + 5) / 10;\n"
+s = s.replace(old2, new2)
+open(p, "w").write(s)
+print("patched dsi_display.c: backlight float math -> integer")
+PYEOF
+# 补丁6（run17 实证）：genksyms 解析不了 union gsi_channel_scratch 的展开
+# （4.14 genksyms 对复杂类型的已知顽疾），__crc_ 符号缺失 → kcrctab 的
+# R_AARCH64_ABS32 重定位链接失败。该符号仅被内建代码引用（IPA/wlan 均 =y），
+# 内建引用在 vmlinux 链接期直接解析、不做 MODVERSIONS 校验，去掉 EXPORT 无功能影响
+python3 - <<'PYEOF'
+p = "drivers/platform/msm/gsi/gsi.c"
+s = open(p).read()
+old = "EXPORT_SYMBOL(gsi_write_channel_scratch);"
+assert old in s, "EXPORT_SYMBOL not found"
+s = s.replace(old,
+  "/* EXPORT_SYMBOL removed: genksyms cannot parse union gsi_channel_scratch;\n"
+  " * symbol is only referenced by built-in code, versioning unnecessary */")
+open(p, "w").write(s)
+print("patched gsi.c: dropped EXPORT_SYMBOL(gsi_write_channel_scratch)")
+PYEOF
+
 MAKEARGS="ARCH=arm64 CC=clang LD=ld.lld \
   CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
   HOSTCFLAGS=-fcommon"
@@ -126,7 +158,7 @@ make O=out $MAKEARGS -j"$(nproc)" \
 # 真正的 Error 1 推出 tail -80 窗口，日志里只剩 make[1]: Error 2 没有上下文）
 tail -n 60 "$GITHUB_WORKSPACE/build-full.log" || true
 echo "===== 错误行汇总 ====="
-grep -n -E "error:|Error 1|undefined reference|unrecognized|undeclared|implicit declaration of function" \
+grep -n -E "error:|Error 1|undefined reference|unrecognized|undeclared|implicit declaration of function|version generation failed" \
   "$GITHUB_WORKSPACE/build-full.log" | grep -v -E "unknown argument|unused during compilation|unknown target ABI|Wunknown-warning-option|Wignored-optimization-argument" | head -n 40 || true
 # 失败路径也要有 artifact 可传（run15 教训：kernel-out 在成功路径才 mkdir，失败时 cp 被吞）
 mkdir -p "$GITHUB_WORKSPACE/kernel-out"
