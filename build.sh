@@ -174,8 +174,10 @@ PYEOF
 # KCFLAGS 追加在 KBUILD_CFLAGS 末尾，GCC 后者覆盖前者，降级为警告。
 MAKEARGS="ARCH=arm64 \
   CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
-  HOSTCFLAGS=-fcommon \
-  KCFLAGS=\"-Wno-error=enum-int-mismatch -Wno-error=maybe-uninitialized -Wno-error=uninitialized\""
+  HOSTCFLAGS=-fcommon"
+# KCFLAGS 用环境变量传递（run35 教训：放进 MAKEARGS 会被 shell 拆词，
+# 引号字面量进入 make 命令造成 Unterminated quoted string）
+export KCFLAGS="-Wno-error=enum-int-mismatch -Wno-error=maybe-uninitialized -Wno-error=uninitialized"
 
 echo "===== 配置：LOS sdmsteppe-perf_defconfig + violet.config + droidspace.config ====="
 make O=out $MAKEARGS vendor/sdmsteppe-perf_defconfig
