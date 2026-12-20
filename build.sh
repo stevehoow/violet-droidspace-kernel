@@ -224,11 +224,20 @@ if [ "${BUILD_FAIL:-0}" = "1" ]; then
     fi
   fi
   # kallsyms 失败现场：nm 输出头部与 percpu 符号的类型（run27 教训：定位 percpu 区间丢失）
+  # 注意 4.14 在链接 vmlinux 前先对 .tmp_vmlinux1 跑 kallsyms，此时 out/vmlinux 不存在（run28 教训）
   if grep -q "kallsyms failure" "$GITHUB_WORKSPACE/build-full.log"; then
-    echo "===== kallsyms 诊断：vmlinux 符号表头部 ====="
-    aarch64-linux-gnu-nm -n out/vmlinux 2>/dev/null | head -n 15 || true
-    echo "----- per_cpu 符号 -----"
-    aarch64-linux-gnu-nm out/vmlinux 2>/dev/null | grep -i "per_cpu" | head -n 10 || true
+    echo "===== kallsyms 诊断：tmp 镜像符号表 ====="
+    for f in out/.tmp_vmlinux1 out/.tmp_vmlinux2; do
+      if [ -f "$f" ]; then
+        echo "--- $f 符号表前 20 行（按地址升序，头部=最低地址符号）---"
+        aarch64-linux-gnu-nm -n "$f" 2>&1 | head -n 20
+        echo "--- $f per_cpu/_text 相关符号 ---"
+        aarch64-linux-gnu-nm "$f" 2>&1 | grep -E "per_cpu| _text$| _stext$| _sdata$" | head -n 10
+      fi
+    done
+    echo "--- kallsyms 调用与 kallsymopt ---"
+    grep -n "kallsymopt" Makefile | head -n 5
+    grep -n "tmp_kallsyms\|cmd,kallsyms\|KSYMS" "$GITHUB_WORKSPACE/build-full.log" | head -n 10
   fi
   exit 1
 fi
