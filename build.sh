@@ -32,8 +32,19 @@ for f in "-fstack-protector-strong" "-mno-implicit-float" "-mgeneral-regs-only" 
 done
 
 echo "===== 打 clang 兼容补丁 ====="
-# clang >=12 移除了 -mno-implicit-float；老树在 clang 分支无条件使用它，
-# 导致所有 cc-option 编译器探测（含 stack-protector 检查）整体失败
+# 补丁1（关键，与 LOS 树同思路）：cc-disable-warning 的探测必须让 clang 把
+# unknown-warning-option 当错误，否则 -Wno-maybe-uninitialized 等 gcc 专属警告名
+# 被错误加入 KBUILD_CFLAGS，再叠加 cc-option 自带的 -Werror，所有编译器探测全部失败
+python3 - <<'PYEOF'
+p = "scripts/Kbuild.include"
+s = open(p).read()
+old = "$(CC) -Werror $(KBUILD_CPPFLAGS) $(CC_OPTION_CFLAGS) -W$(strip $(1))"
+new = "$(CC) -Werror=unknown-warning-option $(KBUILD_CPPFLAGS) $(CC_OPTION_CFLAGS) -W$(strip $(1))"
+assert old in s, "cc-disable-warning pattern not found"
+open(p, "w").write(s.replace(old, new))
+print("patched cc-disable-warning: unknown gcc warning names now correctly filtered")
+PYEOF
+# 补丁2：clang>=12 移除了 -mno-implicit-float（clang19 实测仍接受，但换等价新参数更稳）
 sed -i 's/-mno-implicit-float/-mgeneral-regs-only/' arch/arm64/Makefile
 grep -n "mgeneral-regs-only" arch/arm64/Makefile
 
