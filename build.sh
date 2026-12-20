@@ -5,6 +5,9 @@
 # → 无论 config 如何都进 recovery。改用 LineageOS android_kernel_xiaomi_sm6150 lineage-20：
 #   基于 MIUI 12.5 内核源码、社区实测可开机、含 violet-sm6150.dts 配套 dtb 家族。
 # 产物：LOS Image.gz + LOS 配套 dtb（本地与 MIUI ramdisk repack）。
+# run38：手机已刷 LOS 23.2（Android 16，running kernel = 4.14.357-openela-perf-ge03e5ba22586），
+#   lineage-23.2 分支 HEAD commit 恰为 e03e5ba22586 —— 与 ROM 内核同源，基线切到该分支；
+#   DTB 改用 ROM boot.img 内提取的官方 dtb（los232.dtb），不再依赖编译树 dtb。
 set -euo pipefail
 
 echo "===== 环境依赖 ====="
@@ -15,8 +18,8 @@ sudo apt-get install -y -qq bc bison flex libssl-dev libelf-dev cpio kmod \
   build-essential > /dev/null
 aarch64-linux-gnu-gcc --version | head -1
 
-echo "===== 拉取内核源码（LineageOS sm6150 lineage-20）====="
-git clone --depth=1 -b lineage-20 \
+echo "===== 拉取内核源码（LineageOS sm6150 lineage-23.2，与 ROM 内核同源）====="
+git clone --depth=1 -b lineage-23.2 \
   https://github.com/LineageOS/android_kernel_xiaomi_sm6150.git \
   "$GITHUB_WORKSPACE/kernel"
 cd "$GITHUB_WORKSPACE/kernel"
