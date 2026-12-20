@@ -105,6 +105,13 @@ s = s.replace(old_r,
   "/* EXPORT_SYMBOL removed: same genksyms union parse failure as write variant */")
 open(p, "w").write(s)
 print("patched gsi.c: dropped EXPORT_SYMBOL(gsi_write/read_channel_scratch)")
+# run19 实证：gsi_update_mhi_channel_scratch 也失败（scratch 族第三个）
+old_u = "EXPORT_SYMBOL(gsi_update_mhi_channel_scratch);"
+assert old_u in s, "update_mhi EXPORT_SYMBOL not found"
+s = s.replace(old_u,
+  "/* EXPORT_SYMBOL removed: same genksyms scratch-family parse failure */")
+open(p, "w").write(s)
+print("patched gsi.c: dropped EXPORT_SYMBOL(update_mhi_channel_scratch) too")
 PYEOF
 
 MAKEARGS="ARCH=arm64 CC=clang LD=ld.lld \
