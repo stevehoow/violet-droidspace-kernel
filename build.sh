@@ -112,7 +112,18 @@ set -o pipefail
 # KBUILD_CFLAGS 末尾，优先级高于前面的 -Werror 组合）
 make O=out $MAKEARGS -j"$(nproc)" \
   KCFLAGS="-Wno-error=strict-prototypes -Wno-error=deprecated-non-prototype" \
-  Image.gz 2>&1 | tail -n 80
+  Image.gz > "$GITHUB_WORKSPACE/build-full.log" 2>&1 || BUILD_FAIL=1
+# tail 只是摘要；错误细节必须从完整日志里捞出来（run14 教训：并行 make 的警告把
+# 真正的 Error 1 推出 tail -80 窗口，日志里只剩 make[1]: Error 2 没有上下文）
+tail -n 60 "$GITHUB_WORKSPACE/build-full.log" || true
+echo "===== 错误行汇总 ====="
+grep -n -E "error:|Error 1|undefined reference|unrecognized|undeclared|implicit declaration of function" \
+  "$GITHUB_WORKSPACE/build-full.log" | grep -v -E "unknown argument|unused during compilation|unknown target ABI" | head -n 40 || true
+cp "$GITHUB_WORKSPACE/build-full.log" "$GITHUB_WORKSPACE/kernel-out/" 2>/dev/null || true
+if [ "${BUILD_FAIL:-0}" = "1" ]; then
+  echo "BUILD FAILED"
+  exit 1
+fi
 
 echo "===== 收集产物 ====="
 mkdir -p "$GITHUB_WORKSPACE/kernel-out"
