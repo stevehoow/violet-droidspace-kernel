@@ -112,7 +112,8 @@ grep -rl --include='*.c' --include='*.h' 'sizeof(dbg_buff) < count + 1' drivers/
   sed -i 's/sizeof(dbg_buff) < count + 1/count >= sizeof(dbg_buff)/g' "$f"
   echo "  fixed guard: $f"
 done
-N=$(grep -rl --include='*.c' --include='*.h' 'sizeof(dbg_buff) < count + 1' drivers/ | wc -l)
+# 注意：grep 无匹配时退出码为 1，pipefail 会传导；必须 || true 否则 set -e 误杀脚本（run25 教训）
+N=$(grep -rl --include='*.c' --include='*.h' 'sizeof(dbg_buff) < count + 1' drivers/ | wc -l || true)
 echo "remaining after fix: $N (expect 0)"
 
 MAKEARGS="ARCH=arm64 \
