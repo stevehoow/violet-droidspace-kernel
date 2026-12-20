@@ -159,6 +159,18 @@ s = s.replace(old, new)
 open(p, "w").write(s)
 print("patched kallsyms.c: percpu range recorded before type filter")
 PYEOF
+# 补丁11（run29 实证）：link-vmlinux.sh 的 cleanup() 在失败时删除 .tmp_vmlinux*/.tmp_kallsyms*，
+# 导致 kallsyms 失败后 nm 诊断无物可查。注释掉关键 rm 行，保留现场供取证
+# （CI 一次性环境，残留临时文件无副作用）。
+python3 - <<'PYEOF'
+p = "scripts/link-vmlinux.sh"
+s = open(p).read()
+for old in ["\trm -f .tmp_kallsyms*\n", "\trm -f .tmp_vmlinux*\n"]:
+    assert old in s, f"cleanup line not found: {old!r}"
+    s = s.replace(old, "\t# kept for post-mortem diagnostics (CI build)\n")
+open(p, "w").write(s)
+print("patched link-vmlinux.sh: cleanup keeps .tmp_* files for diagnostics")
+PYEOF
 
 MAKEARGS="ARCH=arm64 \
   CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
