@@ -198,10 +198,10 @@ MAKEARGS="ARCH=arm64 \
 
 echo "===== 配置：vendor/violet-perf_defconfig + droidspace.config ====="
 make O=out $MAKEARGS vendor/violet-perf_defconfig
-# 【诊断 run22 二分实验】v8（perf+droidspace.config）卡 logo 且早于 ramoops 注册无日志。
-# 本轮临时跳过 droidspace.config 追加，其余补丁全保留：纯净 perf_defconfig。
-# v8-diag 能开机 → 死因在 droidspace.config 配置增量；同样卡 logo → MiCode+clang 基线问题
-# cat "$GITHUB_WORKSPACE/droidspace.config" >> out/.config
+# run31 判定完成：GCC 纯净版跑到 init 回落 recovery（缺 DEVTMPFS 所致），
+# 同配置 clang 纯净版 1s 内卡 logo → clang19 代码生成实锤。
+# run32 起恢复正式配置：perf_defconfig + droidspace.config（16 项全开）。
+cat "$GITHUB_WORKSPACE/droidspace.config" >> out/.config
 make O=out $MAKEARGS olddefconfig
 
 echo "===== 校验 DroidSpace 必需选项（信息性，不阻断）====="
