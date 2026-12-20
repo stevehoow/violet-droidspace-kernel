@@ -58,6 +58,17 @@ assert old in s, "try-run pattern not found"
 open(p, "w").write(s.replace(old, new))
 print("patched try-run: probe stderr now visible in build log")
 PYEOF
+# 补丁4（关键，对齐 LOS）：--prefix 必须带交叉编译工具名前缀，否则 clang 用宿主机
+# x86 汇编器（/usr/bin/as）编 aarch64 代码，探测报 "unrecognized option '-EL'" 全灭
+python3 - <<'PYEOF'
+p = "Makefile"
+s = open(p).read()
+old = "CLANG_FLAGS\t+= --prefix=$(GCC_TOOLCHAIN_DIR)\n"
+new = "CLANG_FLAGS\t+= --prefix=$(GCC_TOOLCHAIN_DIR)$(notdir $(CROSS_COMPILE))\n"
+assert old in s, "--prefix pattern not found"
+open(p, "w").write(s.replace(old, new))
+print("patched CLANG_FLAGS --prefix: now uses aarch64-linux-gnu- tool prefix")
+PYEOF
 
 MAKEARGS="ARCH=arm64 CC=clang LD=ld.lld \
   CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
