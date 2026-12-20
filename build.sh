@@ -133,6 +133,32 @@ s = s.replace(old,
 open(p, "w").write(s)
 print("patched init.h: __rticdata neutered")
 PYEOF
+# 补丁10（run27 实证）：kallsyms "relative symbol value 0xffffff8008080000 out
+# of range"。机制：kallsyms 靠遇到 __per_cpu_start/end 符号划定 percpu 绝对地址
+# 区间，但 read_symbol 在记录区间之前就把 'A' 类型符号过滤掉了——新 binutils
+# 恰好把链接脚本符号 __per_cpu_start 输出为 'A'。区间丢失 → percpu 符号（地址≈0）
+# 被当相对符号 → relative_base≈0 → _text 偏移溢出。修法：类型过滤前先记录区间
+# （对任何类型生效；原位置的重复调用结果相同，无害）。
+python3 - <<'PYEOF'
+p = "scripts/kallsyms.c"
+s = open(p).read()
+old = """	/* Ignore most absolute/undefined (?) symbols. */
+	if (strcmp(sym, "_text") == 0)
+		_text = s->addr;"""
+assert old in s, "read_symbol exclusion chain not found"
+new = """	/* Record percpu range markers regardless of symbol type: newer binutils
+	 * may emit linker-script symbols (__per_cpu_start/end) as 'A' (absolute),
+	 * which the original code filtered out BEFORE recording the range,
+	 * leaving percpu symbols misclassified as relative -> kallsyms failure
+	 * ("relative symbol value out of range in relative mode"). */
+	check_symbol_range(sym, s->addr, &percpu_range, 1);
+	/* Ignore most absolute/undefined (?) symbols. */
+	if (strcmp(sym, "_text") == 0)
+		_text = s->addr;"""
+s = s.replace(old, new)
+open(p, "w").write(s)
+print("patched kallsyms.c: percpu range recorded before type filter")
+PYEOF
 
 MAKEARGS="ARCH=arm64 \
   CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
@@ -196,6 +222,13 @@ if [ "${BUILD_FAIL:-0}" = "1" ]; then
       make O=out $MAKEARGS -j1 "${OBJ}.symtypes" 2>&1 | grep -iE "syntax|error|genksyms" | head -n 20 || true
       [ -f "out/${OBJ}.symtypes" ] && { echo "--- symtypes tail ---"; tail -n 30 "out/${OBJ}.symtypes"; }
     fi
+  fi
+  # kallsyms 失败现场：nm 输出头部与 percpu 符号的类型（run27 教训：定位 percpu 区间丢失）
+  if grep -q "kallsyms failure" "$GITHUB_WORKSPACE/build-full.log"; then
+    echo "===== kallsyms 诊断：vmlinux 符号表头部 ====="
+    aarch64-linux-gnu-nm -n out/vmlinux 2>/dev/null | head -n 15 || true
+    echo "----- per_cpu 符号 -----"
+    aarch64-linux-gnu-nm out/vmlinux 2>/dev/null | grep -i "per_cpu" | head -n 10 || true
   fi
   exit 1
 fi
