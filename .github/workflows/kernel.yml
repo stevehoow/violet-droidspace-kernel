@@ -1,0 +1,33 @@
+name: violet-droidspace-kernel
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "build.sh"
+      - "droidspace.config"
+      - ".github/workflows/kernel.yml"
+  workflow_dispatch: {}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build kernel
+        run: |
+          chmod +x build.sh
+          ./build.sh
+
+      - name: Upload artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: violet-droidspace-${{ github.run_number }}
+          path: |
+            kernel-out/
+            .config
+          if-no-files-found: warn
