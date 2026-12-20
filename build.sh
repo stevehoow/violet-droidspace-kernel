@@ -107,7 +107,12 @@ cp out/.config "$GITHUB_WORKSPACE/"  # 供 artifact 上传核对
 
 echo "===== 编译 Image.gz（只编内核本体，不编模块——vendor 模块与源码同源 CRC 自匹配）====="
 set -o pipefail
-make O=out $MAKEARGS -j"$(nproc)" Image.gz 2>&1 | tail -n 80
+# clang 19 对 4.14 老驱动的 f() 无原型写法报 -Werror=strict-prototypes（run13 实证：
+# xiaomi_touch.c 被拦），老驱动成片存在，KCFLAGS 全局降级为警告即可（KCFLAGS 追加在
+# KBUILD_CFLAGS 末尾，优先级高于前面的 -Werror 组合）
+make O=out $MAKEARGS -j"$(nproc)" \
+  KCFLAGS="-Wno-error=strict-prototypes -Wno-error=deprecated-non-prototype" \
+  Image.gz 2>&1 | tail -n 80
 
 echo "===== 收集产物 ====="
 mkdir -p "$GITHUB_WORKSPACE/kernel-out"
