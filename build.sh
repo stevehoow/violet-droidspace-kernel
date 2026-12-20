@@ -73,6 +73,27 @@ if [ ! -f "$OUTDIR/dtb.img" ]; then
 fi
 ls -l "$OUTDIR"/Image.gz "$OUTDIR"/dtb.img "$OUTDIR"/dtbo.img 2>/dev/null || true
 
+echo "===== violet overlay dtbo 打包 ====="
+# CONFIG_BUILD_ARM64_DT_OVERLAY=y 时 make dtbs 会同时产出 .dtbo
+DTBO_DIR="out/arch/arm64/boot/dts/qcom"
+VIOLET_DTBO="$DTBO_DIR/violet-sm6150-overlay.dtbo"
+if [ ! -f "$OUTDIR/dtbo.img" ] && [ -f "$VIOLET_DTBO" ]; then
+  find "$OUTDIR/dts" -name "*.dtbo" | sort
+  python3 - "$VIOLET_DTBO" "$OUTDIR/dtbo.img" <<'PYEOF'
+import struct, sys
+blob = open(sys.argv[1], "rb").read()
+PAGE = 2048
+entry_off = 64                      # header(32)+entry(32)
+dt_off = PAGE                       # 条目按 page 对齐
+hdr = struct.pack(">8I", 0xd7b7ab1e, PAGE + len(blob), 32, 32, 1, 32, PAGE, 0)
+ent = struct.pack(">6I", len(blob), dt_off, 0, 0, 0, 0)  # dt_size, dt_offset, id, rev, custom[2]
+img = bytearray(PAGE + len(blob))
+img[:32] = hdr; img[32:64] = ent; img[dt_off:dt_off+len(blob)] = blob
+open(sys.argv[2], "wb").write(img)
+print(f"packed dtbo.img: {len(blob)} bytes overlay, total {PAGE+len(blob)}")
+PYEOF
+fi
+
 echo "===== 收集产物 ====="
 mkdir -p "$GITHUB_WORKSPACE/kernel-out"
 cp "$OUTDIR/Image.gz" "$GITHUB_WORKSPACE/kernel-out/"
