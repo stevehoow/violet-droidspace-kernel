@@ -116,6 +116,24 @@ done
 N=$(grep -rl --include='*.c' --include='*.h' 'sizeof(dbg_buff) < count + 1' drivers/ | wc -l || true)
 echo "remaining after fix: $N (expect 0)"
 
+# 补丁9（run26 实证）：vmlinux 链接报 R_AARCH64_ADR_PREL_PG_HI21 溢出，目标是
+# .bss.rtic 段（高通 RTIC 运行时插桩：selinux_enforcing/ss_initialized 两个变量
+# 经 include/linux/init.h:292 的 __rticdata 宏放入该段）。新 binutils 将该段
+# 孤儿化放到 >4GB 远处，ADRP ±4GB 窗口装不下。RTIC 为 SELinux 调试设施，与
+# 启动/DroidSpace 无关；掏空宏让变量回普通 .bss，问题类整体消除。
+python3 - <<'PYEOF'
+p = "include/linux/init.h"
+s = open(p).read()
+old = '#define __rticdata  __attribute__((section(".bss.rtic")))'
+assert old in s, "__rticdata define not found"
+s = s.replace(old,
+  '/* __rticdata disabled: .bss.rtic orphan placement breaks ADRP range on new\n'
+  ' * binutils; RTIC is a SELinux debug-only facility, vars go to normal .bss */\n'
+  '#define __rticdata')
+open(p, "w").write(s)
+print("patched init.h: __rticdata neutered")
+PYEOF
+
 MAKEARGS="ARCH=arm64 \
   CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
   HOSTCFLAGS=-fcommon"
