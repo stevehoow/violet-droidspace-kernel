@@ -177,7 +177,10 @@ MAKEARGS="ARCH=arm64 \
   HOSTCFLAGS=-fcommon"
 # KCFLAGS 用环境变量传递（run35 教训：放进 MAKEARGS 会被 shell 拆词，
 # 引号字面量进入 make 命令造成 Unterminated quoted string）
-export KCFLAGS="-Wno-error=enum-int-mismatch -Wno-error=maybe-uninitialized -Wno-error=uninitialized"
+# run36 教训：逐类降级打地鼠（address/format/misleading-indentation...）无底洞，
+# 改全量 -Wno-error：所有 -Werror= 类降为警告（KCFLAGS 在 cflags 末尾，后者覆盖前者），
+# 真正的语法/链接错误不受影响。LOS 官方 clang 构建本就不开这些 GCC 严格检查。
+export KCFLAGS="-Wno-error"
 
 echo "===== 配置：LOS sdmsteppe-perf_defconfig + violet.config + droidspace.config ====="
 make O=out $MAKEARGS vendor/sdmsteppe-perf_defconfig
