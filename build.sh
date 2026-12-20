@@ -117,8 +117,11 @@ make O=out $MAKEARGS -j"$(nproc)" \
   KCFLAGS="-Wno-error=strict-prototypes -Wno-error=deprecated-non-prototype \
 -Wno-error=implicit-int -Wno-error=implicit-function-declaration \
 -Wno-error=int-conversion -Wno-error=incompatible-pointer-types \
--Wno-error=return-mismatch -Wno-error=declaration-missing-parameter-type" \
+-Wno-error=return-mismatch" \
   Image.gz > "$GITHUB_WORKSPACE/build-full.log" 2>&1 || BUILD_FAIL=1
+# 注意：KCFLAGS 里不能加 GCC 专属警告名（如 declaration-missing-parameter-type），
+# clang 报 -Wunknown-warning-option，叠加 prepare-compiler-check 的 -Werror 会把
+# stack-protector 探测带崩（run16 教训）
 # tail 只是摘要；错误细节必须从完整日志里捞出来（run14 教训：并行 make 的警告把
 # 真正的 Error 1 推出 tail -80 窗口，日志里只剩 make[1]: Error 2 没有上下文）
 tail -n 60 "$GITHUB_WORKSPACE/build-full.log" || true
