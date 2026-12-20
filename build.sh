@@ -188,9 +188,9 @@ assert idx, "fallthrough probe line not found in compiler_types.h"
 i = idx[0]
 assert "#endif" in lines[i + 4], "unexpected block layout at fallthrough probe"
 lines[i:i + 5] = [
-    "# GCC cpp omits __has_attribute when preprocessing asm/lds (libcpp CLK_ASM);\n",
-    "# probing it there is a syntax error. fallthrough is C-only and the\n",
-    "# do-nothing definition is behaviorally identical, so use it unconditionally.\n",
+    "/* GCC cpp omits __has_attribute when preprocessing asm/lds (libcpp CLK_ASM);\n",
+    " * probing it there is a syntax error. fallthrough is C-only and the\n",
+    " * do-nothing definition is behaviorally identical, so use it unconditionally. */\n",
     "# define fallthrough                    do {} while (0)  /* fallthrough */\n",
 ]
 open(p, "w").write("".join(lines))
