@@ -28,9 +28,12 @@ MAKEARGS="ARCH=arm64 CC=clang LD=ld.lld \
 
 echo "===== 配置：基座 + violet.config + droidspace.config ====="
 make O=out $MAKEARGS vendor/sdmsteppe-perf_defconfig
-./scripts/kconfig/merge_config.sh -m out/.config \
-  arch/arm64/configs/vendor/violet.config \
-  "$GITHUB_WORKSPACE/droidspace.config"
+# 片段直接追加进 out/.config 再 olddefconfig（与 LOS 构建等价）
+# 注意：不能用 merge_config.sh 不带 -O —— 它会把结果写进源码根目录的 .config，
+# 导致 prepare3 报 "is not clean" 且片段丢失
+rm -f .config
+cat arch/arm64/configs/vendor/violet.config \
+    "$GITHUB_WORKSPACE/droidspace.config" >> out/.config
 make O=out $MAKEARGS olddefconfig
 
 echo "===== 校验 DroidSpace 必需选项（信息性，不阻断）====="
