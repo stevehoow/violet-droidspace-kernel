@@ -60,14 +60,16 @@ echo "===== 编译 ====="
 set -o pipefail
 make O=out $MAKEARGS -j"$(nproc)" Image.gz 2>&1 | tail -n 60
 echo "===== dtb/dtbo ====="
-# 部分树无 dtb.img/dtbo.img 目标，失败则手工收集
-make O=out $MAKEARGS dtb.img dtbo.img 2>&1 | tail -n 20 || true
+# 高通树用 dtbs 目标构建设备树；dtbo.img 有无规则不确定，均不阻断
+make O=out $MAKEARGS dtbs     2>&1 | tail -n 8 || echo "rc=$? (dtbs)"
+make O=out $MAKEARGS dtbo.img 2>&1 | tail -n 8 || echo "rc=$? (dtbo.img)"
 OUTDIR="out/arch/arm64/boot"
 if [ ! -f "$OUTDIR/dtb.img" ]; then
-  echo "dtb.img 目标不存在，手工收集 sdmsteppe dtb"
-  find "$OUTDIR/dts/qcom" -name "sdmsteppe*.dtb" -o -name "sm6150*.dtb" | head -40
-  find "$OUTDIR/dts/qcom" \( -name "sdmsteppe*.dtb" -o -name "sm6150*.dtb" \) \
-    -exec cat {} + > "$OUTDIR/dtb.img"
+  echo "dtb.img 无 make 目标，收集全部 .dtb 拼接"
+  find "$OUTDIR/dts" -name "*.dtb" | sort | tee /tmp/dtblist.txt
+  N=$(wc -l < /tmp/dtblist.txt)
+  echo "dtb count: $N"
+  [ "$N" -gt 0 ] && cat $(cat /tmp/dtblist.txt) > "$OUTDIR/dtb.img"
 fi
 ls -l "$OUTDIR"/Image.gz "$OUTDIR"/dtb.img "$OUTDIR"/dtbo.img 2>/dev/null || true
 
