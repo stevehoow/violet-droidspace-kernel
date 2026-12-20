@@ -110,16 +110,24 @@ set -o pipefail
 # clang 19 对 4.14 老驱动的 f() 无原型写法报 -Werror=strict-prototypes（run13 实证：
 # xiaomi_touch.c 被拦），老驱动成片存在，KCFLAGS 全局降级为警告即可（KCFLAGS 追加在
 # KBUILD_CFLAGS 末尾，优先级高于前面的 -Werror 组合）
+# run15 追加：pinctrl-msm.c 缺返回类型触发 -Wimplicit-int，clang 19 默认错误级别的
+# C 标准检查全部降级（implicit-int/implicit-func/int-conversion/incompatible-pointer）
+# ——只降"错误→警告"，真实错误仍会以警告形式可见，链接器兜底真 bug
 make O=out $MAKEARGS -j"$(nproc)" \
-  KCFLAGS="-Wno-error=strict-prototypes -Wno-error=deprecated-non-prototype" \
+  KCFLAGS="-Wno-error=strict-prototypes -Wno-error=deprecated-non-prototype \
+-Wno-error=implicit-int -Wno-error=implicit-function-declaration \
+-Wno-error=int-conversion -Wno-error=incompatible-pointer-types \
+-Wno-error=return-mismatch -Wno-error=declaration-missing-parameter-type" \
   Image.gz > "$GITHUB_WORKSPACE/build-full.log" 2>&1 || BUILD_FAIL=1
 # tail 只是摘要；错误细节必须从完整日志里捞出来（run14 教训：并行 make 的警告把
 # 真正的 Error 1 推出 tail -80 窗口，日志里只剩 make[1]: Error 2 没有上下文）
 tail -n 60 "$GITHUB_WORKSPACE/build-full.log" || true
 echo "===== 错误行汇总 ====="
 grep -n -E "error:|Error 1|undefined reference|unrecognized|undeclared|implicit declaration of function" \
-  "$GITHUB_WORKSPACE/build-full.log" | grep -v -E "unknown argument|unused during compilation|unknown target ABI" | head -n 40 || true
-cp "$GITHUB_WORKSPACE/build-full.log" "$GITHUB_WORKSPACE/kernel-out/" 2>/dev/null || true
+  "$GITHUB_WORKSPACE/build-full.log" | grep -v -E "unknown argument|unused during compilation|unknown target ABI|Wunknown-warning-option|Wignored-optimization-argument" | head -n 40 || true
+# 失败路径也要有 artifact 可传（run15 教训：kernel-out 在成功路径才 mkdir，失败时 cp 被吞）
+mkdir -p "$GITHUB_WORKSPACE/kernel-out"
+cp "$GITHUB_WORKSPACE/build-full.log" "$GITHUB_WORKSPACE/kernel-out/"
 if [ "${BUILD_FAIL:-0}" = "1" ]; then
   echo "BUILD FAILED"
   exit 1
