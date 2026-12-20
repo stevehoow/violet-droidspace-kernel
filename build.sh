@@ -98,8 +98,13 @@ assert old in s, "EXPORT_SYMBOL not found"
 s = s.replace(old,
   "/* EXPORT_SYMBOL removed: genksyms cannot parse union gsi_channel_scratch;\n"
   " * symbol is only referenced by built-in code, versioning unnecessary */")
+# run18 实证：gsi_read_channel_scratch 同型失败（原型带 union __packed gsi_channel_scratch）
+old_r = "EXPORT_SYMBOL(gsi_read_channel_scratch);"
+assert old_r in s, "read EXPORT_SYMBOL not found"
+s = s.replace(old_r,
+  "/* EXPORT_SYMBOL removed: same genksyms union parse failure as write variant */")
 open(p, "w").write(s)
-print("patched gsi.c: dropped EXPORT_SYMBOL(gsi_write_channel_scratch)")
+print("patched gsi.c: dropped EXPORT_SYMBOL(gsi_write/read_channel_scratch)")
 PYEOF
 
 MAKEARGS="ARCH=arm64 CC=clang LD=ld.lld \
@@ -165,6 +170,18 @@ mkdir -p "$GITHUB_WORKSPACE/kernel-out"
 cp "$GITHUB_WORKSPACE/build-full.log" "$GITHUB_WORKSPACE/kernel-out/"
 if [ "${BUILD_FAIL:-0}" = "1" ]; then
   echo "BUILD FAILED"
+  echo "===== genksyms 现场诊断（若存在版本化失败符号）====="
+  if grep -q "version generation failed" "$GITHUB_WORKSPACE/build-full.log"; then
+    SYM=$(grep -oE 'EXPORT symbol "[^"]+"' "$GITHUB_WORKSPACE/build-full.log" | head -1 | sed 's/EXPORT symbol "//;s/"//')
+    echo "failing symbol: $SYM"
+    F=$(grep -rl "EXPORT_SYMBOL($SYM)" drivers --include="*.c" | head -1)
+    echo "source: $F"
+    if [ -n "$F" ]; then
+      OBJ=$(echo "$F" | sed 's/\.c$//')
+      make O=out $MAKEARGS -j1 "${OBJ}.symtypes" 2>&1 | grep -iE "syntax|error|genksyms" | head -n 20 || true
+      [ -f "out/${OBJ}.symtypes" ] && { echo "--- symtypes tail ---"; tail -n 30 "out/${OBJ}.symtypes"; }
+    fi
+  fi
   exit 1
 fi
 
