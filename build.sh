@@ -86,32 +86,23 @@ s = s.replace(old2, new2)
 open(p, "w").write(s)
 print("patched dsi_display.c: backlight float math -> integer")
 PYEOF
-# 补丁6（run17 实证）：genksyms 解析不了 union gsi_channel_scratch 的展开
-# （4.14 genksyms 对复杂类型的已知顽疾），__crc_ 符号缺失 → kcrctab 的
-# R_AARCH64_ABS32 重定位链接失败。该符号仅被内建代码引用（IPA/wlan 均 =y），
-# 内建引用在 vmlinux 链接期直接解析、不做 MODVERSIONS 校验，去掉 EXPORT 无功能影响
+# 补丁6（run17~run20 实证）：genksyms 对 gsi.c 的导出符号版本化接力式失败
+# （write/read/update_mhi/query_channel_db_addr 四连，且后者在 symtypes 里明明解析成功
+# 却仍失败——genksyms 4.14 对该文件类型网络的 CRC 生成有深层缺陷，逐个删无底洞）。
+# 终局方案：gsi.c 全部 EXPORT_SYMBOL 一次清除。
+# 安全性：GSI 只服务内建 IPA 驱动（CONFIG_IPA=y、wlan=y），内建引用在 vmlinux
+# 链接期直接解析、不做 MODVERSIONS 校验；万一某 vendor ko 引用，仅该模块加载失败。
 python3 - <<'PYEOF'
+import re
 p = "drivers/platform/msm/gsi/gsi.c"
 s = open(p).read()
-old = "EXPORT_SYMBOL(gsi_write_channel_scratch);"
-assert old in s, "EXPORT_SYMBOL not found"
-s = s.replace(old,
-  "/* EXPORT_SYMBOL removed: genksyms cannot parse union gsi_channel_scratch;\n"
-  " * symbol is only referenced by built-in code, versioning unnecessary */")
-# run18 实证：gsi_read_channel_scratch 同型失败（原型带 union __packed gsi_channel_scratch）
-old_r = "EXPORT_SYMBOL(gsi_read_channel_scratch);"
-assert old_r in s, "read EXPORT_SYMBOL not found"
-s = s.replace(old_r,
-  "/* EXPORT_SYMBOL removed: same genksyms union parse failure as write variant */")
+n = len(re.findall(r'^EXPORT_SYMBOL\(\w+\);', s, flags=re.M))
+s = re.sub(r'^EXPORT_SYMBOL\((\w+)\);',
+           r'/* EXPORT_SYMBOL(\1) removed: genksyms CRC generation fails on gsi types; built-in only */',
+           s, flags=re.M)
+assert n >= 40, f"unexpected EXPORT count {n}"
 open(p, "w").write(s)
-print("patched gsi.c: dropped EXPORT_SYMBOL(gsi_write/read_channel_scratch)")
-# run19 实证：gsi_update_mhi_channel_scratch 也失败（scratch 族第三个）
-old_u = "EXPORT_SYMBOL(gsi_update_mhi_channel_scratch);"
-assert old_u in s, "update_mhi EXPORT_SYMBOL not found"
-s = s.replace(old_u,
-  "/* EXPORT_SYMBOL removed: same genksyms scratch-family parse failure */")
-open(p, "w").write(s)
-print("patched gsi.c: dropped EXPORT_SYMBOL(update_mhi_channel_scratch) too")
+print(f"patched gsi.c: removed all {n} EXPORT_SYMBOL")
 PYEOF
 
 MAKEARGS="ARCH=arm64 CC=clang LD=ld.lld \
