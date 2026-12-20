@@ -101,6 +101,20 @@ PYEOF
 chmod +x scripts/gcc-wrapper.py
 echo "patched gcc-wrapper.py: py3 pass-through (warnings no longer fatal)"
 
+# 补丁8（run24 实证）：GCC11 hardened-usercopy 编译期检查抓出真实边界 bug——
+# debugfs write 惯用守卫 `if (sizeof(dbg_buff) < count + 1) return -EFAULT;`
+# 中 count 是 size_t，count==SIZE_MAX 时 count+1 溢出回 0，守卫被绕过，
+# copy_from_user(32字节缓冲区, count=SIZE_MAX) → __bad_copy_to 属性错误。
+# 等价无溢出写法：count >= sizeof(dbg_buff)。该惯用写法在 msm 驱动成片出现，
+# 全树一次清理（含 ipa/ipa_v3/ipa.c:5934 run24 报的这处）。
+echo "===== 补丁8：清理 size_t 溢出的 copy 守卫惯用写法 ====="
+grep -rl --include='*.c' --include='*.h' 'sizeof(dbg_buff) < count + 1' drivers/ | while read -r f; do
+  sed -i 's/sizeof(dbg_buff) < count + 1/count >= sizeof(dbg_buff)/g' "$f"
+  echo "  fixed guard: $f"
+done
+N=$(grep -rl --include='*.c' --include='*.h' 'sizeof(dbg_buff) < count + 1' drivers/ | wc -l)
+echo "remaining after fix: $N (expect 0)"
+
 MAKEARGS="ARCH=arm64 \
   CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
   HOSTCFLAGS=-fcommon"
