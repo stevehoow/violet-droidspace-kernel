@@ -23,6 +23,20 @@ git clone --depth=1 -b violet-q-oss \
   "$GITHUB_WORKSPACE/kernel"
 cd "$GITHUB_WORKSPACE/kernel"
 
+echo "===== clang 兼容性诊断（clang 19 vs 4.14 老树）====="
+for f in "-fstack-protector-strong" "-mno-implicit-float" "-mgeneral-regs-only" \
+         "-mpc-relative-literal-loads" "-fcatch-undefined-behavior" \
+         "-Wno-undefined-optimized" "-mno-global-merge" \
+         "-Wno-tautological-constant-out-of-range-compare"; do
+  if clang $f -c -xc /dev/null -o /tmp/x.o 2>/tmp/e.txt; then echo "  OK   $f"; else echo "  FAIL $f :: $(head -1 /tmp/e.txt)"; fi
+done
+
+echo "===== 打 clang 兼容补丁 ====="
+# clang >=12 移除了 -mno-implicit-float；老树在 clang 分支无条件使用它，
+# 导致所有 cc-option 编译器探测（含 stack-protector 检查）整体失败
+sed -i 's/-mno-implicit-float/-mgeneral-regs-only/' arch/arm64/Makefile
+grep -n "mgeneral-regs-only" arch/arm64/Makefile
+
 MAKEARGS="ARCH=arm64 CC=clang LD=ld.lld \
   CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
   HOSTCFLAGS=-fcommon"
