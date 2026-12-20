@@ -172,6 +172,26 @@ open(p, "w").write(s)
 print("patched link-vmlinux.sh: cleanup keeps .tmp_* files for diagnostics")
 PYEOF
 
+# 补丁12（run30 实证）：补丁9 掏空 __rticdata 宏后 .bss.rtic 段为空，链接器将
+# __bss_rtic_start/end 孤儿化到低地址 0x1000（nm 取证实锤）。这两个 B 类符号漏过
+# kallsyms 的 'A' 白名单过滤，混入符号表后把 relative_base 从 _text 拉低到 0x1000，
+# offset = _text - relative_base 超 32 位 -> "relative symbol value 0xffffff8008080000
+# out of range in relative mode"。这两个符号仅为调试边界，从 kallsyms 收集中剔除
+# 无任何功能影响（clang run21 能通过正是因为当时 .bss.rtic 尚有真实变量）。
+python3 - <<'PYEOF'
+p = "scripts/kallsyms.c"
+s = open(p).read()
+if "__bss_rtic_start" not in s:
+    needle = "\t/* exclude debugging symbols */"
+    assert needle in s, "filter chain anchor not found"
+    add = ('\telse if (strcmp(sym, "__bss_rtic_start") == 0 ||\n'
+           '\t            strcmp(sym, "__bss_rtic_end") == 0)\n'
+           '\t\treturn -1;\n')
+    s = s.replace(needle, add + needle)
+    open(p, "w").write(s)
+print("patched kallsyms.c: drop empty .bss.rtic boundary symbols from kallsyms")
+PYEOF
+
 MAKEARGS="ARCH=arm64 \
   CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
   HOSTCFLAGS=-fcommon"
